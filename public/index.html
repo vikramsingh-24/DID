@@ -1,0 +1,144 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>did:key Demo (backend+frontend)</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,Roboto,Arial;margin:20px;background:#f7f8fb;color:#0b1220}
+    .card{background:white;border-radius:12px;padding:18px;box-shadow:0 6px 20px rgba(11,18,32,0.08);max-width:1000px;margin:12px auto}
+    h1{margin:0 0 8px}
+    .row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+    button{padding:8px 12px;border-radius:8px;border:none;background:#0b69ff;color:white;cursor:pointer}
+    button.secondary{background:#e6eefc;color:#0653c4}
+    textarea, input{width:100%;padding:10px;border-radius:8px;border:1px solid #e4e6ef;background:#fbfdff}
+    pre{background:#f2f6ff;padding:10px;border-radius:8px;white-space:pre-wrap}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .small{font-size:13px;color:#556}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>did:key Demo — Backend + Frontend</h1>
+    <p class="small">Backend runs at <code>/generate</code>, <code>/sign</code>, <code>/verify</code>. Click <strong>Generate</strong> to get a DID and keys.</p>
+
+    <div class="row">
+      <button id="generate">Generate DID &amp; Keys</button>
+      <button id="signBtn" class="secondary">Sign Message</button>
+      <button id="verifyBtn" class="secondary">Verify Signature</button>
+    </div>
+
+    <div class="grid">
+      <div>
+        <label class="small">DID</label>
+        <pre id="did">(none)</pre>
+
+        <label class="small">Public key (base58)</label>
+        <pre id="pub">—</pre>
+
+        <label class="small">Private key (base58) — KEEP SECRET</label>
+        <pre id="priv">—</pre>
+      </div>
+
+      <div>
+        <label class="small">Message</label>
+        <textarea id="message" rows="5">Hello from my did:key demo!</textarea>
+
+        <label class="small" style="margin-top:8px">Signature (base58)</label>
+        <pre id="sig">—</pre>
+
+        <label class="small">Verification result</label>
+        <pre id="result">—</pre>
+      </div>
+    </div>
+
+    <div style="margin-top:12px" class="row">
+      <button id="copyDid">Copy DID</button>
+      <button id="copyPub">Copy Pub</button>
+      <button id="copyPriv">Copy Priv</button>
+    </div>
+  </div>
+
+<script>
+const apiBase = ''; // same origin (server serves this file)
+
+function el(id){ return document.getElementById(id) }
+
+async function generate() {
+  try {
+    const res = await fetch(apiBase + '/generate', { method: 'POST', headers: {'Content-Type':'application/json'}});
+    const j = await res.json();
+    if (res.ok) {
+      el('did').textContent = j.did;
+      el('pub').textContent = j.publicKeyBase58;
+      el('priv').textContent = j.privateKeyBase58;
+      el('sig').textContent = '—';
+      el('result').textContent = '—';
+    } else {
+      alert('Generate failed: ' + JSON.stringify(j));
+    }
+  } catch(e) {
+    console.error(e);
+    alert('Network error (is the backend running?)');
+  }
+}
+
+async function sign() {
+  try {
+    const privateKeyBase58 = el('priv').textContent.trim();
+    const message = el('message').value || '';
+    if (!privateKeyBase58 || privateKeyBase58==='—') { alert('Generate keys first'); return; }
+    const res = await fetch(apiBase + '/sign', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ privateKeyBase58, message })
+    });
+    const j = await res.json();
+    if (res.ok) {
+      el('sig').textContent = j.signatureBase58;
+      el('result').textContent = 'Signature created (not verified yet)';
+    } else {
+      alert('Sign failed: ' + JSON.stringify(j));
+    }
+  } catch(e) {
+    console.error(e);
+    alert('Sign network error');
+  }
+}
+
+async function verify() {
+  try {
+    const publicKeyBase58 = el('pub').textContent.trim();
+    const message = el('message').value || '';
+    const signatureBase58 = el('sig').textContent.trim();
+    if (!publicKeyBase58 || publicKeyBase58==='—' || !signatureBase58 || signatureBase58==='—') { alert('Need public key and signature'); return; }
+    const res = await fetch(apiBase + '/verify', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ publicKeyBase58, message, signatureBase58 })
+    });
+    const j = await res.json();
+    if (res.ok) {
+      el('result').textContent = j.verified ? '✅ Verified — signature valid' : '❌ Not verified';
+    } else {
+      alert('Verify failed: ' + JSON.stringify(j));
+    }
+  } catch(e) {
+    console.error(e);
+    alert('Verify network error');
+  }
+}
+
+el('generate').addEventListener('click', generate);
+el('signBtn').addEventListener('click', sign);
+el('verifyBtn').addEventListener('click', verify);
+
+el('copyDid').addEventListener('click', ()=>navigator.clipboard.writeText(el('did').textContent || ''));
+el('copyPub').addEventListener('click', ()=>navigator.clipboard.writeText(el('pub').textContent || ''));
+el('copyPriv').addEventListener('click', ()=>navigator.clipboard.writeText(el('priv').textContent || ''));
+
+// Optionally auto-generate on load
+// generate();
+</script>
+</body>
+</html>
